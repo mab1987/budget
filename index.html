@@ -1,0 +1,49 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f766e"><link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-192.png"><title>Orçamento</title>
+<style>
+:root{--bg:#f6f7f8;--fg:#1a1d1f;--card:#fff;--mut:#6b7378;--pri:#0f766e;--bad:#c2410c;--bd:#dfe3e6;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#121516;--fg:#eceff0;--card:#1c2022;--mut:#99a2a7;--pri:#2dd4bf;--bad:#fb923c;--bd:#2d3336}}
+*{box-sizing:border-box}body{margin:0;font:16px system-ui,sans-serif;background:var(--bg);color:var(--fg);padding:env(safe-area-inset-top) 0 calc(64px + env(safe-area-inset-bottom))}
+main{max-width:520px;margin:auto;padding:14px}.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px;margin-bottom:12px}
+label{display:block;font-size:13px;color:var(--mut);margin:10px 0 4px}input,select,button{width:100%;font:inherit;padding:11px;border-radius:9px;border:1px solid var(--bd);background:var(--card);color:var(--fg)}
+button.p{background:var(--pri);color:#fff;border:0;font-weight:600;margin-top:14px}.row{display:flex;gap:8px}.row>*{flex:1}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--bd);padding-bottom:env(safe-area-inset-bottom)}
+nav button{border:0;border-radius:0;padding:14px 4px;background:none;color:var(--mut)}nav button.on{color:var(--pri);font-weight:700}
+.bar{height:8px;background:var(--bd);border-radius:4px;overflow:hidden;margin:4px 0 10px}.bar i{display:block;height:100%;background:var(--pri)}.bar i.x{background:var(--bad)}
+.sp{display:flex;justify-content:space-between;gap:8px}.m{color:var(--mut);font-size:13px}.big{font-size:26px;font-weight:700}#st{font-size:13px;color:var(--mut);text-align:center}
+</style></head><body><main>
+<div id="cfg" class="card" hidden><b>Configurar</b><label>URL do Apps Script (termina em /exec)</label><input id="u"><label>Token</label><input id="t"><button class="p" onclick="saveCfg()">Salvar</button></div>
+<section id="v-add"><div class="card">
+<label>Valor (R$) <span class="m">— por parcela</span></label><input id="val" type="number" inputmode="decimal" step="0.01">
+<label>Descrição</label><input id="desc" autocomplete="off">
+<label>Categoria</label><select id="cat"></select>
+<div class="row"><div><label>Meio</label><select id="meio"><option>Pix</option><option>Cartão Elo Diners</option><option>Débito</option><option>Dinheiro</option></select></div>
+<div><label>Parcelas</label><input id="np" type="number" inputmode="numeric" value="1" min="1"></div></div>
+<label>Data</label><input id="dt" type="date"><button class="p" onclick="add()">Lançar</button></div></section>
+<section id="v-mes" hidden><div class="card"><input id="mes" type="month" onchange="load()"><div id="res"></div></div><div id="cats"></div></section>
+<section id="v-rec" hidden><div id="rec"></div></section>
+<p id="st"></p></main>
+<nav><button class="on" data-v="add">Lançar</button><button data-v="mes">Mês</button><button data-v="rec">Recentes</button><button onclick="cfg.hidden=!cfg.hidden">⚙</button></nav>
+<script>
+const $=i=>document.getElementById(i),R=n=>'R$ '+n.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+const LS=localStorage,cfg=$('cfg');let D=null,Q=JSON.parse(LS.q||'[]');
+const ym=d=>d.slice(0,7),today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);
+$('dt').value=today();$('mes').value=today().slice(0,7);$('u').value=LS.u||'';$('t').value=LS.t||'';cfg.hidden=!!(LS.u&&LS.t);
+function saveCfg(){LS.u=$('u').value.trim();LS.t=$('t').value.trim();cfg.hidden=true;load()}
+document.querySelectorAll('nav [data-v]').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));['add','mes','rec'].forEach(v=>$('v-'+v).hidden=v!==b.dataset.v);if(b.dataset.v!=='add')load()});
+const st=t=>$('st').textContent=t;
+async function api(body){const r=await fetch(body?LS.u:LS.u+'?token='+LS.t+'&month='+$('mes').value,body?{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({token:LS.t,...body})}:{});const j=await r.json();if(j.erro)throw j.erro;return j}
+async function flush(){if(!Q.length||!LS.u)return;try{await api({action:'add',rows:Q});Q=[];LS.q='[]';st('Sincronizado ✓')}catch(e){st(Q.length+' pendente(s) — sem conexão')}}
+async function add(){const v=+$('val').value,n=Math.max(1,+$('np').value||1);if(!v)return;const d=$('desc').value.trim()||$('cat').value,base=new Date($('dt').value+'T12:00');
+for(let i=0;i<n;i++){const x=new Date(base);x.setMonth(base.getMonth()+i);const iso=x.toISOString().slice(0,10);
+Q.push({id:crypto.randomUUID().slice(0,8),data:iso,desc:d,cat:$('cat').value,meio:$('meio').value,valor:v,parcela:n>1?`${i+1}/${n}`:'',fatura:ym(iso)})}
+LS.q=JSON.stringify(Q);$('val').value='';$('desc').value='';$('np').value=1;st('Salvando…');await flush()}
+async function load(){if(!LS.u)return;try{D=await api();$('cat').innerHTML=D.cats.map(c=>`<option>${c.nome}</option>`).join('');render()}catch(e){st('Erro: '+e)}flush()}
+function render(){const t=D.total;$('res').innerHTML=`<div class="big">${R(t)}</div><div class="sp m"><span>Renda ${R(D.renda)}</span><b style="color:${D.sobra<0?'var(--bad)':'var(--pri)'}">Sobra ${R(D.sobra)}</b></div><div class="m">Fatura do cartão: ${R(D.cartao)}</div>`;
+$('cats').innerHTML='<div class="card">'+D.cats.map(c=>{const r=D.real[c.nome]||0,p=c.meta?Math.min(100,r/c.meta*100):0;return`<div class="sp"><span>${c.nome}</span><span>${R(r)}${c.meta?` <span class="m">/ ${R(c.meta)}</span>`:''}</span></div><div class="bar"><i class="${c.meta&&r>c.meta?'x':''}" style="width:${p}%"></i></div>`}).join('')+'</div>';
+$('rec').innerHTML=D.recentes.map(r=>`<div class="card sp"><div>${r.desc}<div class="m">${r.data} · ${r.cat} · ${r.meio}${r.parcela?' · '+r.parcela:''}</div></div><div><b>${R(r.valor)}</b><br><a class="m" href="#" onclick="del('${r.id}');return false">apagar</a></div></div>`).join('')}
+async function del(id){if(confirm('Apagar?')){await api({action:'del',id});load()}}
+addEventListener('online',flush);if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');load();
+</script></body></html>
