@@ -1,17 +1,34 @@
-# Orçamento (GitHub Pages + Google Sheets + Apps Script)
-Seus dados ficam só na SUA planilha. O repositório contém apenas código (pode ser público, necessário p/ Pages gratuito).
+# Finanças
 
-## Instalação (≈10 min)
-1. **Planilha**: crie uma planilha no Google Sheets → *Extensões → Apps Script* → cole `apps-script/Code.gs` → execute `setup()` (autorize) → *Ver → Registros* e copie o **TOKEN**.
-2. **Implantar**: *Implantar → Nova implantação → App da Web* · Executar como: **Eu** · Acesso: **Qualquer pessoa** → copie a URL `/exec`. (Sem o token, ninguém lê/escreve nada.)
-3. **GitHub**: crie um repositório, envie `index.html`, `sw.js`, `manifest.webmanifest`, `icons/` → *Settings → Pages → Deploy from branch (main)*.
-4. **Celular**: abra a URL do Pages → ⚙ → cole URL `/exec` + token → *Adicionar à tela inicial*.
-5. **Histórico do cartão** (opcional): em `Lançamentos`, *Arquivo → Importar → `migracao/historico_cartao.csv` → Anexar*. Categorias foram atribuídas por palavra-chave: revise "Outros".
-6. Preencha metas na aba `Categorias` e sua renda recorrente em `E1`.
+Aplicativo pessoal de gastos, contas, saldos e empréstimos. Este repositório tem só as telas e o código do servidor. Os dados ficam numa planilha privada do Google.
 
-## Regras do modelo
-- Cartão é **meio de pagamento**, não categoria. Nunca lance "fatura total" + gastos detalhados (era a dupla contagem Buffer × fatura).
-- Buffers viram **Meta mensal** (Categorias). Parcelados geram uma linha por mês futuro automaticamente.
-- Offline: lançamentos ficam na fila do aparelho e sincronizam depois (IDs evitam duplicar).
-## Fora desta versão
-Aba de Patrimônio/Contas, Empréstimos e Receitas detalhadas (continuam na planilha antiga por enquanto).
+| Parte | Onde roda |
+|---|---|
+| `index.html`, `js/`, `css/`, `fonts/`, `sw.js` | GitHub Pages |
+| `apps-script/` | Apps Script preso à planilha |
+| Dados e senha | Planilha do Google, privada |
+
+**Nunca envie planilhas (`.xlsx`, `.csv`) nem senhas para cá.**
+
+## Senha
+- A aba `acesso` da planilha guarda o usuário (A2) e a senha (B2).
+- Texto comum em B2 é uma senha **provisória**: ela não abre os dados, só permite criar a senha definitiva.
+- A senha definitiva fica como um resumo irreversível (PBKDF2, com sal e um segredo guardado fora da planilha). Ninguém consegue lê-la de volta.
+- **Para resetar:** digite uma nova senha provisória em B2, com 8 caracteres ou mais, e entre no aplicativo. Isso encerra as sessões abertas e zera o bloqueio por tentativas.
+- Depois de cinco erros seguidos, o servidor exige espera de 1 minuto, que cresce até 1 hora.
+
+## Instalar no celular, sem Play Store
+- **Android:** abra o site no Chrome e toque em **Instalar no celular**.
+- **iPhone:** abra no Safari, **Compartilhar > Adicionar à Tela de Início**.
+
+## Mudar o servidor
+1. Na planilha, **Extensões > Apps Script**, atualize o `Code.gs`.
+2. Rode `verificarInstalacao`. O registro precisa terminar com "Tudo certo."
+3. **Implantar > Gerenciar implantações > Editar > Nova versão.** A URL continua a mesma.
+
+Para cortar o acesso na hora: **Implantar > Gerenciar implantações > Arquivar**.
+
+## Cuidados
+- Não compartilhe a planilha: quem a edita pode resetar a senha.
+- Não renomeie as abas nem mude a primeira linha delas.
+- Itens excluídos só recebem uma marca na coluna `excluido`. Apague a marca para recuperar.
