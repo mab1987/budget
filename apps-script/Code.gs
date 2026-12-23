@@ -45,7 +45,6 @@ function doPost(e) {
 
     if (pedido.acao === 'carregar') return responder_({ ok: true, dados: carregar_() });
     if (pedido.acao === 'gravar') { gravar_(pedido.ops); return responder_({ ok: true }); }
-    if (pedido.acao === 'testarLembrete') return responder_(testarLembrete_());
     return responder_({ ok: false, erro: 'pedido' });
   } catch (err) {
     // Mensagens internas ficam só no registro de execuções do Apps Script.
@@ -415,77 +414,9 @@ function escrever_(t, nome, ini, fim) {
   faixa.setValues(valores);
 }
 
-/* ---------- lembretes por e-mail ---------- */
-
-var ENDERECO_APP = 'https://mab1987.github.io/budget/';
-
-/** Roda uma vez por dia. Só envia o que estiver ligado em Ajustes > Lembretes. */
-function lembretesDiarios() {
-  var dados = {};
-  ['config', 'fechamentos', 'saldos', 'mensal', 'fixos'].forEach(function (t) { dados[t] = ler_(t).linhas; });
-  var hoje = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
-  var lista = quaisLembretes_(dados, hoje);
-  if (lista.length) enviarEmail_(lista.length === 1 ? lista[0] : lista.length + ' lembretes de hoje', lista);
-}
-
-function enviarEmail_(assunto, linhas) {
-  // Sem valores no e-mail: ele pode aparecer na tela bloqueada do celular.
-  MailApp.sendEmail(Session.getEffectiveUser().getEmail(), 'Finanças: ' + assunto, linhas.join('\n') + '\n\nAbrir o aplicativo: ' + ENDERECO_APP + '\n\nPara desligar, vá em Ajustes > Lembretes.', { name: 'Finanças' });
-}
-
-function testarLembrete_() {
-  var cache = CacheService.getScriptCache();
-  if (cache.get('teste_email')) throw invalido_('Espere um minuto para enviar outro teste');
-  cache.put('teste_email', '1', 60);
-  enviarEmail_('teste de lembrete', ['Os lembretes por e-mail estão funcionando.']);
-  return { ok: true };
-}
-
-function somarDias_(iso, n) { return new Date(Date.parse(iso + 'T12:00:00Z') + n * 86400000).toISOString().slice(0, 10); }
-function somarMes_(mes, n) { var t = Number(mes.slice(0, 4)) * 12 + Number(mes.slice(5)) - 1 + n; return Math.floor(t / 12) + '-' + ('0' + (t % 12 + 1)).slice(-2); }
-function diaNoMes_(mes, dia) { var ult = new Date(Date.UTC(Number(mes.slice(0, 4)), Number(mes.slice(5)), 0)).getUTCDate(); return mes + '-' + ('0' + Math.min(dia, ult)).slice(-2); }
-function diasEntre_(a, b) { return Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 86400000); }
-function dataBr_(iso) { return iso.slice(8) + '/' + iso.slice(5, 7); }
-
-function quaisLembretes_(d, hoje) {
-  var vivo = function (l) { return l.id && !l.excluido; }, cfg = {}, datas = {}, out = [], mes = hoje.slice(0, 7);
-  d.config.filter(vivo).forEach(function (c) { cfg[c.id] = String(c.valor); });
-  d.fechamentos.filter(vivo).forEach(function (f) { datas[f.id] = f.data; });
-
-  if (cfg.lembrete_fechamento === 'sim') {
-    var F = Number(cfg.fechamento) || 3, V = Number(cfg.vencimento) || 10;
-    var fecha = function (f) { return datas[f] || diaNoMes_(F < V ? f : somarMes_(f, -1), F); };
-    var aberta = somarMes_(mes, -1);
-    while (fecha(aberta) < hoje) aberta = somarMes_(aberta, 1);
-    var passou = diasEntre_(fecha(somarMes_(aberta, -1)), hoje);
-    // No décimo dia e, se ninguém confirmar, a cada três dias.
-    if (!datas[aberta] && passou >= 10 && (passou - 10) % 3 === 0) out.push('Confirme o melhor dia para compra desta fatura. Previsão: ' + dataBr_(somarDias_(fecha(aberta), 1)) + '.');
-  }
-  if (cfg.lembrete_saldos === 'sim') {
-    var dia = Number(hoje.slice(8));
-    if ([1, 3, 6].indexOf(dia) >= 0 && !d.saldos.some(function (s) { return vivo(s) && s.mes === mes; })) out.push('Atualize os saldos das suas contas: o mês passado já fechou.');
-  }
-  if (cfg.lembrete_contas === 'sim') {
-    var avisar = function (nome, venc) {
-      var n = diasEntre_(hoje, venc);
-      if (n === 3 || n === 0) out.push(nome + (n ? ' vence em ' + dataBr_(venc) + '.' : ' vence hoje.'));
-      if (n === -1) out.push(nome + ' venceu ontem e não foi marcada como paga.');
-    };
-    var existe = {};
-    d.mensal.forEach(function (m) { existe[m.id] = true; if (vivo(m) && m.tipo === 'conta' && !m.pago && m.vencimento) avisar(m.descricao, m.vencimento); });
-    // Contas do mês que ainda não viraram linha porque o aplicativo não foi aberto.
-    [mes, somarMes_(mes, 1)].forEach(function (x) {
-      d.fixos.filter(vivo).forEach(function (f) {
-        if (f.tipo === 'conta' && f.ativo === 'sim' && f.dia && f.inicio <= x && (!f.fim || f.fim >= x) && !existe['fx_' + f.id + '_' + x]) avisar(f.descricao, diaNoMes_(x, Number(f.dia)));
-      });
-    });
-  }
-  return out;
-}
-
 /* ---------- instalação e conferência ---------- */
 
-/** Rode esta função depois de cada atualização do código: cria colunas novas e o disparo diário. */
+/** Rode esta função depois de cada atualização do código: cria as colunas novas, sem mexer nos dados. */
 function instalar() {
   var pasta = SpreadsheetApp.getActiveSpreadsheet();
   Object.keys(TABELAS).forEach(function (t) {
@@ -500,8 +431,6 @@ function instalar() {
       if (atual[i] === '') aba.getRange(2, i + 1, aba.getMaxRows() - 1, 1).setNumberFormat(tipo.indexOf('valor') === 0 ? '0.00' : (tipo.indexOf('int') === 0 ? '0' : '@'));
     });
   });
-  ScriptApp.getProjectTriggers().forEach(function (g) { if (g.getHandlerFunction() === 'lembretesDiarios') ScriptApp.deleteTrigger(g); });
-  ScriptApp.newTrigger('lembretesDiarios').timeBased().everyDays(1).atHour(8).create();
   SpreadsheetApp.flush();
   verificarInstalacao();
 }
@@ -521,6 +450,5 @@ function verificarInstalacao() {
   } catch (x) { falhas.push(x.message); }
   if (pbkdf2_('password', 'salt', 1) !== '120fb6cffcf8b32c43e7225256c4f837a86548c92ccc35480805987cb70be17b') falhas.push('Falha no cálculo da senha');
   t0 = Date.now(); resumirSenha_('teste', 'sal', ITERACOES); console.log('Cálculo da senha: ' + (Date.now() - t0) + ' ms');
-  if (!ScriptApp.getProjectTriggers().some(function (g) { return g.getHandlerFunction() === 'lembretesDiarios'; })) falhas.push('Disparo diário ausente: rode instalar');
   console.log(falhas.length ? 'CORRIJA: ' + falhas.join(' | ') : 'Tudo certo.');
 }
