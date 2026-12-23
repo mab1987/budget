@@ -4,6 +4,12 @@
   const pt = c => h('span', { class: 'pt', estilo: { background: `var(--${c})` } });
   const vir = (S, ch, val) => { S[ch] = val; App.render(); };
 
+  const FORMAS = [['pix', 'Pix'], ['debito', 'Débito em conta'], ['boleto', 'Boleto'], ['cartao', 'Cartão de crédito'], ['dinheiro', 'Dinheiro']], nomeForma = Object.fromEntries(FORMAS);
+  const contasPag = S => [['', 'Não informar'], ...S.d.ativos.filter(a => a.paga).sort((a, b) => a.ordem - b.ordem).map(a => [a.id, `${a.banco}, ${a.nome}`])];
+  const nomeConta = (S, id) => { const a = S.d.ativos.find(x => x.id === id); return a ? a.banco : ''; };
+  const semConta = f => f === 'cartao' || f === 'dinheiro';
+  const acao = { fechamento: S => T.fechamento(S), saldos: S => T.saldos(S) };
+
   /* ---------- Mês ---------- */
   T.mes = S => {
     const d = S.d, m = S.mes, r = N.resumo(d, m, S.hoje), ab = N.faturaAberta(d, S.hoje), av = N.avisos(d, S.hoje);
@@ -14,7 +20,7 @@
     const pj = N.projecao(d, S.hoje, 6);
     return [
       h('div', { class: 'topo' }, UI.passo(m, x => vir(S, 'mes', x)), m !== S.hoje.slice(0, 7) && h('button', { class: 'lk', onclick: () => vir(S, 'mes', S.hoje.slice(0, 7)) }, 'Voltar ao mês atual')),
-      av.length > 0 && m === S.hoje.slice(0, 7) && h('ul', { class: 'avisos' }, av.map(a => h('li', null, h('button', { class: a.nivel, onclick: () => { if (a.ir === 'mes') { S.mes = ab.mes; App.render(); } else App.ir(a.ir); } }, a.texto)))),
+      av.length > 0 && m === S.hoje.slice(0, 7) && h('ul', { class: 'avisos' }, av.map(a => h('li', null, h('button', { class: a.nivel, onclick: () => { if (acao[a.ir]) acao[a.ir](S); else if (a.ir === 'mes') { S.mes = ab.mes; App.render(); } else App.ir(a.ir); } }, a.texto)))),
       h('section', { class: 'bloco' },
         h('p', { class: 'grande' }, r.sobra >= 0 ? [futuro ? 'Devem sobrar ' : 'Sobram ', v(r.sobra)] : [futuro ? 'Devem faltar ' : 'Faltam ', v(-r.sobra, 'erro')]),
         h('div', { class: 'regua', role: 'img', 'aria-label': `Entram ${rs(r.renda)} e saem ${rs(r.gasto)}` },
@@ -25,7 +31,7 @@
           seg.map(x => h('div', null, h('dt', null, pt(x[0]), x[1]), h('dd', null, v(x[2])))))),
       h('div', { class: 'duas' },
         UI.bloco('Fatura aberta', h('button', { class: 'lk', onclick: () => { S.fatura = ab.mes; App.ir('cartao'); } }, 'Ver compras'),
-          h('p', null, UI.cap(UI.mes(ab.mes)) + ', fecha em ' + UI.dia(ab.fecha).slice(0, 5) + '. Até agora: ', v(ab.total), '.'),
+          h('p', null, UI.cap(UI.mes(ab.mes)) + ', melhor dia para compra ' + UI.dia(N.somaDias(ab.fecha, 1)).slice(0, 5) + '. Até agora: ', v(ab.total), '.'),
           h('p', { class: 'grande' }, ab.livre >= 0 ? v(ab.livre) : v(ab.livre, 'erro')),
           h('p', { class: 'sub' }, ab.livre > 0 ? ['Ainda cabem no cartão e no Pix sem passar da renda de ' + UI.mes(ab.mes) + '. São ', v(ab.porDia), ` por dia nos próximos ${ab.dias} dias.`] : `O que já foi gasto passa do que cabe na renda de ${UI.mes(ab.mes)}.`),
           h('p', { class: 'nota' }, ab.meta ? ['Já descontada sua meta de guardar ', v(ab.meta), ' por mês.'] : ['Defina em Ajustes quanto quer guardar por mês para este número já descontar a meta.'])),
@@ -53,8 +59,8 @@
     const desenha = () => {
       const f = filtra().sort((a, b) => (b.data || '') < (a.data || '') ? -1 : (b.data || '') > (a.data || '') ? 1 : 0);
       cab.replaceChildren(`${f.length} ${f.length === 1 ? 'lançamento' : 'lançamentos'}, `, v(N.soma(f, l => l.valor)));
-      lista.replaceChildren(...f.map(l => h('li', null, h('div', { class: 'd' }, h('button', { class: 'linha', onclick: () => T.lancar(S, l) }, l.descricao, l.parcela ? ` ${l.parcela}/${l.parcelas}` : ''),
-        h('div', { class: 'sub' }, [l.categoria || 'A classificar', l.forma === 'pix' ? 'Pix ou débito' : '', UI.dia(l.data)].filter(Boolean).join(', '))), v(l.valor))));
+      lista.replaceChildren(...f.map(l => h('li', null, h('div', { class: 'd' }, h('button', { class: 'linha', onclick: () => { const mm = l.id.startsWith('pg_') && d.mensal.find(x => 'pg_' + x.id === l.id); if (mm) T.pagar(S, mm); else T.lancar(S, l); } }, l.descricao, l.parcela ? ` ${l.parcela}/${l.parcelas}` : ''),
+        h('div', { class: 'sub' }, [l.categoria || 'A classificar', l.forma === 'pix' ? 'Pix ou débito' + (nomeConta(S, l.conta) ? ', ' + nomeConta(S, l.conta) : '') : '', l.estimado ? 'valor estimado' : '', UI.dia(l.data)].filter(Boolean).join(', '))), v(l.valor))));
       if (!f.length) lista.append(h('li', null, h('span', { class: 'vazio' }, itens.length ? 'Nada encontrado com esse filtro.' : 'Nenhum gasto neste mês.')));
     };
     desenha();
@@ -63,7 +69,8 @@
     return [
       h('div', { class: 'topo' }, UI.passo(m, x => vir(S, 'fatura', x), 'Fatura de ' + UI.mesCurto(m))),
       h('section', { class: 'bloco' }, h('p', { class: 'grande' }, v(tot)),
-        h('p', { class: 'sub' }, `${S.hoje < fecha ? 'Fecha' : 'Fechou'} em ${UI.dia(fecha)}, vence em ${UI.dia(N.dataNoMes(m, c.vencimento))}.`, pix ? [' Pix e débito no mês: ', v(pix), '.'] : ''),
+        h('p', { class: 'sub' }, `Melhor dia para compra: ${UI.dia(N.somaDias(fecha, 1))}${c.datas[m] ? '' : ' (previsto)'}. ${S.hoje <= fecha ? 'Fecha' : 'Fechou'} em ${UI.dia(fecha)}, vence em ${UI.dia(N.dataNoMes(m, c.vencimento))}.`, pix ? [' Pix e débito no mês: ', v(pix), '.'] : ''),
+        m >= aberta && h('button', { class: 'lk', onclick: () => T.fechamento(S, m) }, c.datas[m] ? 'Mudar a data desta fatura' : 'Confirmar a data desta fatura'),
         h('div', { estilo: { 'margin-top': '18px' } }, UI.colunas(ult.map(x => ({ r: UI.mesCurto(x), sel: x === m || !ult.includes(m), partes: [{ v: t[x] || 0, cor: 'var(--cartao)' }], clique: () => vir(S, 'fatura', x), dica: `${UI.cap(UI.mesAno(x))}\n${rs(t[x])}` })), { v: med, nome: 'Média de seis faturas: ' + rs(med) }))),
       UI.bloco('Lançamentos', cab,
         h('div', { class: 'filtros' }, h('input', { type: 'search', placeholder: 'Buscar por descrição', 'aria-label': 'Buscar por descrição', value: S.busca || '', oninput: e => { S.busca = e.target.value; desenha(); } }),
@@ -76,6 +83,22 @@
     ];
   };
 
+  T.pendencias = S => {
+    const ps = N.pendencias(S.d, S.hoje), dl = h('dialog', { 'aria-label': 'Pendências' }), sai = () => { dl.close(); dl.remove(); };
+    dl.append(h('h2', null, 'Pendências'), ps.length ? h('ul', { class: 'lista' }, ps.map(a => h('li', null, h('button', { class: 'linha cheia pend', onclick: () => { sai(); if (acao[a.ir]) acao[a.ir](S); else { S.mes = S.hoje.slice(0, 7); App.ir(a.ir); } } }, a.texto)))) : h('p', { class: 'vazio' }, 'Tudo em dia.'),
+      h('div', { class: 'acoes' }, h('button', { class: 'bt sec', onclick: () => { sai(); App.ir('ajustes'); } }, 'Ajustar lembretes'), h('button', { class: 'bt', onclick: sai }, 'Fechar')));
+    dl.addEventListener('cancel', () => setTimeout(() => dl.remove())); document.body.append(dl); dl.showModal();
+  };
+  T.fechamento = (S, fat) => {
+    const d = S.d, c = N.cfg(d), f = fat || N.faturaDe(S.hoje, c), prev = N.melhorDia(f, c);
+    UI.form('Fatura de ' + UI.mesAno(f), [{ n: 'melhor', r: 'Melhor dia para compra', t: 'data', v: prev }], o => {
+      const padrao = N.fechamentoDe(f, Object.assign({}, c, { datas: {} })), data = N.somaDias(o.melhor, -1);
+      if (Math.abs(N.dias(padrao, data)) > 12) throw new Error(`Essa data está longe do costume para esta fatura (${UI.dia(N.somaDias(padrao, 1))}). Confira o mês.`);
+      const nova = Object.assign({}, c, { datas: Object.assign({}, c.datas, { [f]: data }) }), mv = N.remanejar(d, c, nova);
+      App.gravar([{ tabela: 'fechamentos', linhas: [{ id: f, data }] }, ...(mv.length ? [{ tabela: 'lancamentos', linhas: mv }] : [])], mv.length ? `Data confirmada. ${mv.length} ${mv.length === 1 ? 'lançamento mudou' : 'lançamentos mudaram'} de fatura.` : 'Data confirmada');
+    }, { texto: 'Veja no aplicativo do cartão. A fatura fecha no dia anterior, e as compras a partir desta data já entram na próxima.', botao: 'Confirmar' });
+  };
+
   T.lancar = (S, l) => {
     const d = S.d, c = N.cfg(d), novo = !l, ds = [...new Set(d.lancamentos.slice(-900).reverse().map(x => String(x.descricao)))].slice(0, 250);
     const futuras = l && l.grupo ? d.lancamentos.filter(x => x.grupo === l.grupo && Number(x.parcela) >= Number(l.parcela)) : [];
@@ -86,19 +109,20 @@
       { n: 'descricao', r: 'O que foi', t: 'texto', v: l && l.descricao, lista: ds },
       { n: 'forma', r: 'Pago com', t: 'sel', op: [['cartao', 'Cartão'], ['pix', 'Pix ou débito']], v: l ? l.forma : (S.ultForma || 'cartao'), par: 1 },
       { n: 'categoria', r: 'Categoria', t: 'sel', op: d.categorias.map(x => x.nome), v: (l && l.categoria) || 'A classificar', par: 1 },
+      { n: 'conta', r: 'De qual conta saiu', t: 'sel', op: contasPag(S), v: l ? l.conta : (S.ultConta || '') },
       { n: 'parcelas', r: 'Parcelas', t: 'num', min: 1, max: 48, v: 1, mais: 1 },
       { n: 'data', r: 'Data', t: 'data', v: l ? l.data : S.hoje, req: novo || l.forma === 'pix', mais: novo },
       { n: 'fatura', r: 'Fatura', t: 'mes', v: l ? l.fatura : N.faturaDe(S.hoje, c), mais: novo }
     ].filter(x => novo || x.n !== 'parcelas'), o => {
       if (o.valor === 0) throw new Error('O valor não pode ser zero.');
       if (o.forma === 'pix' && !o.data) throw new Error('Informe a data do Pix ou débito.');
-      const b = { descricao: o.descricao, categoria: o.categoria, forma: o.forma, data: o.data, obs: l ? l.obs : '', origem: l ? l.origem : 'app' };
+      const b = { descricao: o.descricao, categoria: o.categoria, forma: o.forma, data: o.data, obs: l ? l.obs : '', origem: l ? l.origem : 'app', conta: o.forma === 'pix' ? o.conta : '', estimado: '' };
       let linhas;
       if (!novo) linhas = [Object.assign({}, l, b, { valor: o.valor, fatura: o.forma === 'cartao' ? o.fatura : '' }, o.forma === 'pix' ? { parcela: '', parcelas: '', grupo: '' } : {})];
       else {
         const n = o.forma === 'cartao' ? o.parcelas : 1, g = n > 1 ? UI.uid() : '';
         linhas = N.parcelar(o.valor, n).map((x, i) => Object.assign({ id: UI.uid() }, b, { valor: x, fatura: o.forma === 'cartao' ? N.mesSoma(o.fatura, i) : '', parcela: n > 1 ? i + 1 : '', parcelas: n > 1 ? n : '', grupo: g }));
-        S.ultForma = o.forma;
+        S.ultForma = o.forma; if (o.forma === 'pix') S.ultConta = o.conta;
       }
       App.gravar([{ tabela: 'lancamentos', linhas }], novo ? (linhas.length > 1 ? `Lançado em ${linhas.length} parcelas` : 'Gasto lançado') : 'Lançamento salvo');
     }, {
@@ -108,7 +132,7 @@
         dlg.classList.add('lanca');
         const fr = novo ? N.frequentes(d, S.hoje, 8) : [];
         if (fr.length) cx.descricao.append(h('div', { class: 'atalhos', role: 'group', 'aria-label': 'Gastos frequentes' }, fr.map(x => h('button', { type: 'button', onclick: () => { el.descricao.value = x.descricao; el.categoria.value = x.categoria || 'A classificar'; el.forma.value = x.forma; ver(); if (!el.valor.value) el.valor.focus(); } }, x.descricao))));
-        const ver = () => { const q = el.forma.value === 'cartao'; cx.fatura.hidden = !q; if (cx.parcelas) cx.parcelas.hidden = !q; };
+        const ver = () => { const q = el.forma.value === 'cartao'; cx.fatura.hidden = !q; cx.conta.hidden = q; if (cx.parcelas) cx.parcelas.hidden = !q; };
         ver(); el.forma.addEventListener('change', ver);
         el.data.addEventListener('change', () => { if (novo && /^20\d\d-/.test(el.data.value)) el.fatura.value = N.faturaDe(el.data.value, c); });
         el.categoria.addEventListener('change', () => { manual = true; });
@@ -131,48 +155,84 @@
 
   /* ---------- Contas ---------- */
   T.contas = S => {
-    const d = S.d, m = S.mes, grupo = (tipo, tit, feito) => {
-      const ls = d.mensal.filter(x => x.mes === m && x.tipo === tipo).sort((a, b) => (a.vencimento || '9') < (b.vencimento || '9') ? -1 : 1), pv = m >= S.hoje.slice(0, 7) ? N.previstos(d, m, tipo) : [];
-      const falta = N.soma(ls.filter(x => !x.pago), x => x.valor);
-      return UI.bloco(tit, h('span', { class: 'sub' }, v(N.soma(ls, x => x.valor) + N.soma(pv, x => x.valor)), falta ? [', falta ' + (tipo === 'conta' ? 'pagar ' : 'receber '), v(falta)] : ''),
-        h('ul', { class: 'lista' }, ls.map(x => h('li', null, h('div', { class: 'marca' }, h('input', { type: 'checkbox', checked: !!x.pago, 'aria-label': `${x.descricao}: ${feito}`, onchange: e => App.gravar([{ tabela: 'mensal', linhas: [Object.assign({}, x, { pago: e.target.checked ? 'sim' : '' })] }]) }),
-          h('div', { class: 'd' }, h('button', { class: 'linha', onclick: () => T.conta(S, x) }, x.descricao), h('div', { class: 'sub' }, [x.pago ? UI.cap(feito) : x.vencimento ? (tipo === 'conta' ? 'Vence ' : 'Prevista para ') + UI.dia(x.vencimento) : 'Sem data', x.obs].filter(Boolean).join('. ')))), v(x.valor))),
-          pv.map(f => h('li', null, h('div', { class: 'd' }, f.descricao, h('div', { class: 'sub' }, 'Prevista')), v(f.valor)))),
-        !ls.length && !pv.length && h('p', { class: 'vazio' }, tipo === 'conta' ? 'Nenhuma conta neste mês.' : 'Nenhuma renda neste mês.'),
-        h('button', { class: 'lk', onclick: () => T.conta(S, null, tipo) }, tipo === 'conta' ? 'Adicionar conta avulsa' : 'Adicionar renda avulsa'));
+    const d = S.d, m = S.mes, grupo = (tipo, tit) => {
+      const cta = tipo === 'conta', ls = d.mensal.filter(x => x.mes === m && x.tipo === tipo).sort((a, b) => (a.vencimento || '9') < (b.vencimento || '9') ? -1 : 1), pv = m >= S.hoje.slice(0, 7) ? N.previstos(d, m, tipo) : [];
+      const falta = N.soma(ls.filter(x => !x.pago), x => x.valor), est = x => x.estimado && !x.pago;
+      const como = x => 'Paga' + (x.pago_em ? ' em ' + UI.dia(x.pago_em).slice(0, 5) : '') + (x.pago_forma ? ', ' + nomeForma[x.pago_forma] : '') + (nomeConta(S, x.pago_conta) ? ', ' + nomeConta(S, x.pago_conta) : '');
+      const marca = (x, e) => {
+        if (!cta) return App.gravar([{ tabela: 'mensal', linhas: [Object.assign({}, x, { pago: e.target.checked ? 'sim' : '' })] }]);
+        if (e.target.checked) { e.target.checked = false; return T.pagar(S, x); }
+        App.gravar([{ tabela: 'mensal', linhas: [Object.assign({}, x, { pago: '', pago_em: '', pago_forma: '', pago_conta: '' })] }, ...(d.lancamentos.some(l => l.id === 'pg_' + x.id) ? [{ tabela: 'lancamentos', excluir: ['pg_' + x.id] }] : [])], 'Pagamento desfeito');
+      };
+      return UI.bloco(tit, h('span', { class: 'sub' }, v(N.soma(ls, x => x.valor) + N.soma(pv, x => N.valorFixo(d, x))), falta ? [', falta ' + (cta ? 'pagar ' : 'receber '), v(falta)] : ''),
+        h('ul', { class: 'lista' }, ls.map(x => h('li', null, h('div', { class: 'marca' }, h('input', { type: 'checkbox', checked: !!x.pago, 'aria-label': `${x.descricao}: ${cta ? 'paga' : 'recebida'}`, onchange: e => marca(x, e) }),
+          h('div', { class: 'd' }, h('button', { class: 'linha', onclick: () => T.conta(S, x) }, x.descricao), h('div', { class: 'sub' }, [x.pago ? (cta ? como(x) : 'Recebida') : x.vencimento ? (cta ? 'Vence ' : 'Prevista para ') + UI.dia(x.vencimento) : 'Sem data', est(x) ? 'Valor estimado' : '', x.obs].filter(Boolean).join('. ')))), h('span', null, est(x) ? '≈ ' : '', v(x.valor)))),
+          pv.map(f => h('li', null, h('div', { class: 'd' }, f.descricao, h('div', { class: 'sub' }, f.dia ? 'Prevista para ' + UI.dia(N.dataNoMes(m, f.dia)) : 'Prevista')), h('span', null, f.variavel ? '≈ ' : '', v(N.valorFixo(d, f)))))),
+        !ls.length && !pv.length && h('p', { class: 'vazio' }, cta ? 'Nenhuma conta neste mês.' : 'Nenhuma renda neste mês.'),
+        h('button', { class: 'lk', onclick: () => T.conta(S, null, tipo) }, cta ? 'Adicionar conta avulsa' : 'Adicionar renda avulsa'));
     };
-    const fx = t => d.fixos.filter(f => f.tipo === t), nomes = { conta: 'Conta', renda: 'Renda', assinatura: 'No cartão' };
+    const fx = t => d.fixos.filter(f => f.tipo === t), nomes = { conta: 'Conta', renda: 'Renda', assinatura: 'No cartão' }, sd = Object.entries(N.saidas(d, m)).filter(x => x[0]).sort((a, b) => b[1] - a[1]);
     return [h('div', { class: 'topo' }, UI.passo(m, x => vir(S, 'mes', x))),
-      h('div', { class: 'duas' }, grupo('conta', 'Contas', 'paga'), grupo('renda', 'Renda', 'recebida')),
+      h('div', { class: 'duas' }, grupo('conta', 'Contas'), grupo('renda', 'Renda')),
+      sd.length > 0 && UI.bloco('De qual conta saiu', null, h('ul', { class: 'lista' }, sd.map(([c, x]) => { const a = d.ativos.find(q => q.id === c); return h('li', null, a ? `${a.banco}, ${a.nome}` : 'Conta removida', v(x)); })), h('p', { class: 'nota' }, 'Soma as contas pagas e os gastos em Pix ou débito com a conta informada.')),
       UI.bloco('O que se repete todo mês', h('button', { class: 'lk', onclick: () => T.fixo(S) }, 'Adicionar fixo'),
-        h('ul', { class: 'lista' }, ['conta', 'assinatura', 'renda'].flatMap(fx).map(f => h('li', null, h('div', { class: 'd' }, h('button', { class: 'linha', onclick: () => T.fixo(S, f) }, f.descricao), h('div', { class: 'sub' }, [nomes[f.tipo], f.dia ? 'dia ' + f.dia : f.tipo === 'assinatura' ? '' : 'sem dia definido', f.fim ? 'até ' + UI.mesCurto(f.fim) : '', f.ativo ? '' : 'pausado'].filter(Boolean).join(', '))), v(f.valor)))),
-        h('p', { class: 'nota' }, 'Com o dia de vencimento preenchido, o aplicativo avisa cinco dias antes e quando a conta atrasa.'))];
+        h('ul', { class: 'lista' }, ['conta', 'assinatura', 'renda'].flatMap(fx).map(f => h('li', null, h('div', { class: 'd' }, h('button', { class: 'linha', onclick: () => T.fixo(S, f) }, f.descricao), h('div', { class: 'sub' }, [nomes[f.tipo], f.dia ? 'dia ' + f.dia : f.tipo === 'assinatura' ? '' : 'sem dia definido', f.variavel ? 'valor variável' : '', f.fim ? (f.fim < S.hoje.slice(0, 7) ? 'encerrado em ' : 'até ') + UI.mesCurto(f.fim) : '', f.ativo ? '' : 'pausado'].filter(Boolean).join(', '))), h('span', null, f.variavel ? '≈ ' : '', v(N.valorFixo(d, f)))))),
+        h('p', { class: 'nota' }, 'Nos fixos de valor variável, o aplicativo usa a média dos três últimos valores reais como estimativa e pede o valor certo quando você marca como paga.'))];
+  };
+  // Marcar como paga: valor real, data, forma e conta de origem.
+  T.pagar = (S, x) => {
+    const d = S.d, f = d.fixos.find(q => q.id === x.fixo) || {}, est = x.estimado && !x.pago;
+    UI.form('Pagar ' + x.descricao, [
+      { n: 'valor', r: est ? 'Valor que veio na conta' : 'Valor pago', t: 'valor', v: est ? '' : x.valor, par: 1, dica: est ? 'Estimativa: ' + rs(x.valor) : null }, { n: 'pago_em', r: 'Pago em', t: 'data', v: x.pago_em || S.hoje, par: 1 },
+      { n: 'pago_forma', r: 'Como foi paga', t: 'sel', op: FORMAS, v: x.pago_forma || f.pago_forma || 'pix' }, { n: 'pago_conta', r: 'De qual conta saiu', t: 'sel', op: contasPag(S), v: x.pago_conta || f.pago_conta || '' },
+      ...(f.id ? [{ n: 'lembrar', r: 'Sugerir assim nos próximos meses', t: 'check', v: true }] : [])
+    ], o => {
+      const cartao = o.pago_forma === 'cartao', id = 'pg_' + x.id, conta = semConta(o.pago_forma) ? '' : o.pago_conta;
+      const ops = [{ tabela: 'mensal', linhas: [Object.assign({}, x, { valor: o.valor, estimado: '', pago: 'sim', pago_em: o.pago_em, pago_forma: o.pago_forma, pago_conta: conta })] }];
+      if (cartao) ops.push({ tabela: 'lancamentos', linhas: [{ id, data: o.pago_em, fatura: N.faturaDe(o.pago_em, N.cfg(d)), descricao: x.descricao, valor: o.valor, categoria: x.categoria, forma: 'cartao', parcela: '', parcelas: '', grupo: '', origem: 'conta', obs: '', conta: '', estimado: '' }] });
+      else if (d.lancamentos.some(l => l.id === id)) ops.push({ tabela: 'lancamentos', excluir: [id] });
+      if (f.id && o.lembrar && (f.pago_forma !== o.pago_forma || f.pago_conta !== conta)) ops.push({ tabela: 'fixos', linhas: [Object.assign({}, f, { pago_forma: o.pago_forma, pago_conta: conta })] });
+      App.gravar(ops, cartao ? 'Conta paga e lançada na fatura' : 'Conta paga');
+    }, { botao: x.pago ? 'Salvar' : 'Marcar como paga', pronto: (el, cx) => {
+      const aj = h('p', { class: 'nota' }, 'Entra sozinha na fatura do cartão e deixa de somar em Contas, para não contar duas vezes. Se você já lançou essa cobrança em Gastos, apague uma das duas.');
+      cx.pago_forma.append(aj); const q = () => { cx.pago_conta.hidden = semConta(el.pago_forma.value); aj.hidden = el.pago_forma.value !== 'cartao'; }; q(); el.pago_forma.addEventListener('change', q); if (est) el.valor.focus();
+    } });
   };
   T.conta = (S, x, tipo) => {
-    const cta = (x ? x.tipo : tipo) === 'conta';
+    const cta = (x ? x.tipo : tipo) === 'conta', f = x && S.d.fixos.find(q => q.id === x.fixo), firme = f && !f.variavel;
     UI.form(x ? 'Editar ' + (cta ? 'conta' : 'renda') : cta ? 'Conta avulsa' : 'Renda avulsa', [
       { n: 'descricao', r: 'Descrição', t: 'texto', v: x && x.descricao }, { n: 'valor', r: 'Valor', t: 'valor', v: x && x.valor, par: 1 },
       { n: 'vencimento', r: cta ? 'Vencimento' : 'Data prevista', t: 'data', v: x && x.vencimento, req: false, par: 1 },
-      ...(cta ? [{ n: 'categoria', r: 'Categoria', t: 'sel', op: S.d.categorias.map(c => c.nome), v: (x && x.categoria) || 'Casa e contas' }] : []),
-      { n: 'pago', r: cta ? 'Já foi paga' : 'Já foi recebida', t: 'check', v: x && x.pago }
-    ], o => App.gravar([{ tabela: 'mensal', linhas: [Object.assign({ id: UI.uid(), mes: S.mes, tipo, fixo: '', origem: 'app', obs: '', categoria: '' }, x, o, { pago: o.pago ? 'sim' : '' })] }], 'Salvo'),
-    { perigo: x ? [['Excluir deste mês', () => App.gravar([{ tabela: 'mensal', excluir: [x.id] }], 'Excluído')]] : [] });
+      ...(cta ? [{ n: 'categoria', r: 'Categoria', t: 'sel', op: S.d.categorias.map(c => c.nome), v: (x && x.categoria) || 'Casa e contas' }] : [{ n: 'pago', r: 'Já foi recebida', t: 'check', v: x && x.pago }]),
+      ...(f ? [{ n: 'seguir', r: firme ? 'Usar este valor e este dia nos próximos meses' : 'Usar este dia nos próximos meses', t: 'check', v: false }] : [])
+    ], o => {
+      const seguir = o.seguir; delete o.seguir;
+      const n = Object.assign({ id: UI.uid(), mes: S.mes, tipo, fixo: '', origem: 'app', obs: '', categoria: '', pago: '', estimado: '', pago_em: '', pago_forma: '', pago_conta: '' }, x, o);
+      if (!cta) n.pago = o.pago ? 'sim' : '';
+      if (x && o.valor !== x.valor) n.estimado = '';
+      const ops = [{ tabela: 'mensal', linhas: [n] }], pg = x && S.d.lancamentos.find(l => l.id === 'pg_' + x.id);
+      if (pg) ops.push({ tabela: 'lancamentos', linhas: [Object.assign({}, pg, { valor: n.valor, descricao: n.descricao, categoria: n.categoria })] });
+      if (seguir) ops.push({ tabela: 'fixos', linhas: [Object.assign({}, f, firme ? { valor: o.valor } : {}, { dia: o.vencimento ? Number(o.vencimento.slice(8)) : f.dia })] });
+      App.gravar(ops, 'Salvo');
+    }, { perigo: x ? [['Excluir deste mês', () => App.gravar([{ tabela: 'mensal', excluir: [x.id] }, ...(S.d.lancamentos.some(l => l.id === 'pg_' + x.id) ? [{ tabela: 'lancamentos', excluir: ['pg_' + x.id] }] : [])], 'Excluído')]].concat(cta && x.pago ? [['Mudar o pagamento', () => T.pagar(S, x)]] : []) : [] });
   };
   T.fixo = (S, f, ini) => {
     const b = f || ini || {};
     UI.form(f ? 'Editar fixo' : 'Novo fixo', [
       { n: 'descricao', r: 'Descrição', t: 'texto', v: b.descricao },
-      { n: 'tipo', r: 'Tipo', t: 'sel', op: [['conta', 'Conta paga fora do cartão'], ['assinatura', 'Cobrança no cartão'], ['renda', 'Renda']], v: b.tipo || 'conta' },
+      { n: 'tipo', r: 'Tipo', t: 'sel', op: [['conta', 'Conta, que eu marco como paga'], ['assinatura', 'Cobrança automática no cartão'], ['renda', 'Renda']], v: b.tipo || 'conta' },
+      { n: 'variavel', r: 'O valor muda todo mês', t: 'check', v: b.variavel },
       { n: 'valor', r: 'Valor por mês', t: 'valor', v: b.valor, par: 1 }, { n: 'dia', r: 'Dia do mês', t: 'num', min: 1, max: 31, v: b.dia, req: false, par: 1 },
+      { n: 'pago_forma', r: 'Costumo pagar com', t: 'sel', op: [['', 'Escolher ao pagar'], ...FORMAS], v: b.pago_forma || '', par: 1 }, { n: 'pago_conta', r: 'Da conta', t: 'sel', op: contasPag(S), v: b.pago_conta || '', par: 1 },
       { n: 'categoria', r: 'Categoria', t: 'sel', op: S.d.categorias.map(c => c.nome), v: b.categoria || 'Casa e contas' },
       { n: 'inicio', r: 'Começa em', t: 'mes', v: b.inicio || S.hoje.slice(0, 7), par: 1 }, { n: 'fim', r: 'Termina em', t: 'mes', v: b.fim, req: false, par: 1, dica: 'Útil para financiamento' },
       ...(f ? [{ n: 'ativo', r: 'Ativo', t: 'check', v: b.ativo }] : [])
     ], o => {
-      const n = Object.assign({ id: UI.uid() }, f, o, { ativo: f ? (o.ativo ? 'sim' : '') : 'sim', categoria: o.tipo === 'renda' ? '' : o.categoria });
+      const cta = o.tipo === 'conta', n = Object.assign({ id: UI.uid() }, f, o, { ativo: f ? (o.ativo ? 'sim' : '') : 'sim', variavel: o.variavel ? 'sim' : '', categoria: o.tipo === 'renda' ? '' : o.categoria, pago_forma: cta ? o.pago_forma : '', pago_conta: cta && !semConta(o.pago_forma) ? o.pago_conta : '' });
       const ops = [{ tabela: 'fixos', linhas: [n] }], mes = S.hoje.slice(0, 7), at = f && S.d.mensal.find(x => x.id === 'fx_' + f.id + '_' + mes && !x.pago);
-      if (at && n.tipo === at.tipo) ops.push({ tabela: 'mensal', linhas: [Object.assign({}, at, { descricao: n.descricao, valor: n.valor, categoria: n.categoria, vencimento: n.dia ? N.dataNoMes(mes, n.dia) : '' })] });
+      if (at && n.tipo === at.tipo) ops.push(n.fim && n.fim < mes ? { tabela: 'mensal', excluir: [at.id] } : { tabela: 'mensal', linhas: [Object.assign({}, at, { descricao: n.descricao, valor: N.valorFixo(S.d, n), estimado: n.variavel, categoria: n.categoria, vencimento: n.dia ? N.dataNoMes(mes, n.dia) : '' })] });
       App.gravar(ops, 'Fixo salvo'); App.abrirMes();
-    }, { perigo: f ? [['Excluir', () => App.gravar([{ tabela: 'fixos', excluir: [f.id] }], 'Fixo excluído')]] : [], pronto: (el, cx) => { const q = () => { cx.categoria.hidden = el.tipo.value === 'renda'; }; q(); el.tipo.addEventListener('change', q); }, texto: f ? 'A mudança vale do mês atual em diante. Meses já pagos não mudam.' : '' });
+    }, { perigo: f ? [['Excluir', () => App.gravar([{ tabela: 'fixos', excluir: [f.id] }], 'Fixo excluído')]] : [], pronto: (el, cx) => { const r = cx.valor.querySelector('label'), q = () => { const t = el.tipo.value; cx.categoria.hidden = t === 'renda'; cx.pago_forma.hidden = t !== 'conta'; cx.pago_conta.hidden = t !== 'conta' || semConta(el.pago_forma.value); r.textContent = el.variavel.checked ? 'Valor médio' : 'Valor por mês'; }; q(); [el.tipo, el.pago_forma, el.variavel].forEach(e => e.addEventListener('change', q)); }, texto: f ? 'A mudança vale do mês atual em diante. Meses já pagos não mudam.' : '' });
   };
 
   /* ---------- Patrimônio ---------- */
@@ -182,20 +242,29 @@
     if (!p.length) return [cab, h('p', { class: 'vazio' }, 'Informe os saldos das suas contas para começar o histórico.')];
     const u = p[p.length - 1], m = u.mes, ant = N.mesSoma(m, -1), an = N.anos(d).reverse(), val = (a, x) => (d.saldos.find(s => s.id === x + '_' + a.id) || {}).valor;
     const linhas = d.ativos.filter(a => val(a, m) || val(a, ant)).sort((a, b) => a.ordem - b.ordem);
+    const por = S.patPor || 'conta', per = S.patPer === undefined ? 24 : S.patPer, modo = S.patModo || 'rs', comp = N.composicao(d, por, per), cada = N.composicao(d, 'conta', per).series.filter(q => !q.outras);
+    const dia1 = x => '1º de ' + UI.mesAno(x), n = comp.meses.length;
     return [cab,
-      h('section', { class: 'bloco' }, h('p', { class: 'grande' }, v(u.total)), h('p', { class: 'sub' }, UI.cap(UI.mesAno(m)), u.variacao !== null ? [', ', v(Math.abs(u.variacao)), u.variacao >= 0 ? ' a mais que no mês anterior.' : ' a menos que no mês anterior.'] : '.', u.rendimento !== null ? [' Rendimento das contas com depósito informado: ', v(u.rendimento), '.'] : ''),
-        h('div', { estilo: { 'margin-top': '18px' } }, UI.linha(p.map(x => ({ r: UI.mesCurto(x.mes), v: x.total, dica: `${UI.cap(UI.mesAno(x.mes))}\n${rs(x.total)}${x.variacao !== null ? '\nVariação ' + rs(x.variacao) : ''}` }))))),
+      h('section', { class: 'bloco' }, h('p', { class: 'grande' }, v(u.total)), h('p', { class: 'sub' }, 'Em ' + dia1(m), u.variacao !== null ? ['. Em ' + UI.mes(ant) + ', ', u.variacao >= 0 ? 'cresceu ' : 'caiu ', v(Math.abs(u.variacao)), '.'] : '.', u.rendimento !== null ? [' Rendimento das contas com depósito informado: ', v(u.rendimento), '.'] : ''),
+        h('div', { estilo: { 'margin-top': '18px' } }, UI.linha(p.map(x => ({ r: UI.mesCurto(x.mes), v: x.total, dica: `${UI.cap(dia1(x.mes))}\n${rs(x.total)}${x.variacao !== null ? '\nNo mês anterior: ' + rs(x.variacao) : ''}` }))))),
+      UI.bloco('Como cada conta compõe o total', null,
+        h('div', { class: 'escolhas' }, UI.escolha('Agrupar', [['conta', 'Por conta'], ['banco', 'Por banco']], por, x => vir(S, 'patPor', x)), UI.escolha('Medida', [['rs', 'Em reais'], ['pct', 'Em %']], modo, x => vir(S, 'patModo', x)), UI.escolha('Período', [[12, '1 ano'], [24, '2 anos'], [0, 'Tudo']], per, x => vir(S, 'patPer', x))),
+        h('ul', { class: 'chaves' }, comp.series.map(q => h('li', null, pt(q.cor), q.nome + (q.banco ? ', ' + q.banco : '')))),
+        UI.area(comp, modo === 'pct'),
+        h('details', null, h('summary', null, 'Ver em tabela'), h('div', { class: 'rol' }, h('table', null, h('tr', null, h('th', null, 'Dia 1 de'), comp.series.map(q => h('th', null, q.nome))), comp.meses.map((x, i) => h('tr', null, h('td', null, UI.mesCurto(x)), comp.series.map(q => h('td', null, v(q.v[i]))))).reverse())))),
+      UI.bloco('Evolução de cada conta', h('span', { class: 'sub' }, per ? `Últimos ${n} meses` : 'Desde o começo'), h('div', { class: 'minis' }, cada.map(q => { const vs = q.v.slice(Math.max(0, q.v.findIndex(Boolean))), a0 = vs[0], a1 = vs[vs.length - 1], a = d.ativos.find(z => z.id === q.id);
+        return h('button', { type: 'button', onclick: () => T.ativo(S, a) }, h('span', null, q.nome, h('span', { class: 'sub' }, q.banco)), UI.mini(vs, q.cor), h('span', null, v(a1), h('span', { class: 'sub' }, a1 >= a0 ? 'Subiu ' : 'Caiu ', v(Math.abs(a1 - a0)), `, ${UI.pct(a1 / u.total)} do total`))); })), h('p', { class: 'nota' }, 'Cada gráfico tem escala própria, para mostrar o movimento da conta. Depósitos e transferências entre contas também aparecem como subida ou queda.')),
       h('div', { class: 'duas' },
         UI.bloco('Onde está', h('button', { class: 'lk', onclick: () => T.ativo(S) }, 'Adicionar conta'), h('div', { class: 'rol' }, h('table', null, h('tr', null, h('th', null, 'Conta'), h('th', null, 'Saldo'), h('th', null, 'No mês')),
           linhas.map(a => { const x = val(a, m) || 0, y = val(a, ant); return h('tr', null, h('td', null, h('button', { class: 'lk', onclick: () => T.ativo(S, a) }, a.nome), h('div', { class: 'sub' }, a.banco + (a.no_total ? '' : ', fora do total'))), h('td', null, v(x)), h('td', null, y ? h('span', { class: x < y ? 'erro' : '' }, UI.pct(x / y - 1)) : '')); })))),
-        UI.bloco('Ano a ano', null, h('div', { class: 'rol' }, h('table', null, h('tr', null, ['Ano', 'No fim', 'Cresceu', ''].map(x => h('th', null, x))), an.map(x => h('tr', null, h('td', null, x.ano), h('td', null, v(x.total)), h('td', null, v(x.ganho)), h('td', null, UI.pct(x.pct)))))),
-          h('p', { class: 'nota' }, 'O crescimento soma rendimento e depósitos. Ao informar os saldos, preencha também quanto depositou: o aplicativo separa um do outro.')))];
+        UI.bloco('Ano a ano', null, h('div', { class: 'rol' }, h('table', null, h('tr', null, ['Ano', 'Chegou a', 'Cresceu', ''].map(x => h('th', null, x))), an.map(x => h('tr', null, h('td', null, x.ano, x.ate.slice(5) !== '01' && h('div', { class: 'sub' }, 'até 1º/' + x.ate.slice(5)), x.de.slice(5) !== '01' && h('div', { class: 'sub' }, 'desde 1º/' + x.de.slice(5))), h('td', null, v(x.total)), h('td', null, v(x.ganho)), h('td', null, UI.pct(x.pct)))))),
+          h('p', { class: 'nota' }, 'Cada ano vai de 1º de janeiro a 1º de janeiro do ano seguinte. O crescimento soma rendimento e depósitos.')))];
   };
   T.saldos = S => {
     const d = S.d, atv = d.ativos.filter(a => a.ativo).sort((a, b) => a.ordem - b.ordem);
     const val = (a, m) => d.saldos.find(s => s.id === m + '_' + a.id), abre = m => {
       const q = a => { const x = val(a, m); return x ? x.valor : undefined; };
-      const dl = UI.form('Saldos de ' + UI.mesAno(m), [{ n: 'mes', r: 'Mês', t: 'mes', v: m }].concat(atv.flatMap(a => { const ant = val(a, N.mesSoma(m, -1)), x = val(a, m); return [{ n: 's_' + a.id, r: `${a.nome}, ${a.banco}`, t: 'valor', v: q(a), neg: true, req: false, par: 1, dica: ant ? 'Mês anterior: ' + rs(ant.valor) : null }, { n: 'a_' + a.id, r: 'Depósito menos saque', t: 'valor', v: x ? x.aporte : '', neg: true, req: false, par: 1 }]; })), o => {
+      const dl = UI.form('Saldos em 1º de ' + UI.mesAno(m), [{ n: 'mes', r: 'Dia 1 de', t: 'mes', v: m }].concat(atv.flatMap(a => { const ant = val(a, N.mesSoma(m, -1)), x = val(a, m); return [{ n: 's_' + a.id, r: `${a.nome}, ${a.banco}`, t: 'valor', v: q(a), neg: true, req: false, par: 1, dica: ant ? 'Mês anterior: ' + rs(ant.valor) : null }, { n: 'a_' + a.id, r: 'Depósito menos saque', t: 'valor', v: x ? x.aporte : '', neg: true, req: false, par: 1 }]; })), o => {
         const linhas = atv.filter(a => o['s_' + a.id] !== '').map(a => ({ id: o.mes + '_' + a.id, mes: o.mes, ativo: a.id, valor: o['s_' + a.id], aporte: o['a_' + a.id] }));
         if (!linhas.length) throw new Error('Informe pelo menos um saldo.');
         App.gravar([{ tabela: 'saldos', linhas }], 'Saldos salvos');
@@ -203,8 +272,8 @@
     };
     abre(S.hoje.slice(0, 7));
   };
-  T.ativo = (S, a) => UI.form(a ? 'Editar conta' : 'Nova conta', [{ n: 'nome', r: 'Nome', t: 'texto', v: a && a.nome }, { n: 'banco', r: 'Instituição', t: 'texto', v: a && a.banco }, { n: 'no_total', r: 'Somar no patrimônio total', t: 'check', v: a ? a.no_total : true }, { n: 'ativo', r: 'Pedir o saldo todo mês', t: 'check', v: a ? a.ativo : true }],
-    o => App.gravar([{ tabela: 'ativos', linhas: [Object.assign({ id: UI.uid(), ordem: S.d.ativos.length + 1 }, a, o, { no_total: o.no_total ? 'sim' : '', ativo: o.ativo ? 'sim' : '' })] }], 'Conta salva'));
+  T.ativo = (S, a) => UI.form(a ? 'Editar conta' : 'Nova conta', [{ n: 'nome', r: 'Nome', t: 'texto', v: a && a.nome }, { n: 'banco', r: 'Instituição', t: 'texto', v: a && a.banco }, { n: 'no_total', r: 'Somar no patrimônio total', t: 'check', v: a ? a.no_total : true }, { n: 'ativo', r: 'Pedir o saldo todo mês', t: 'check', v: a ? a.ativo : true }, { n: 'paga', r: 'Uso para pagar contas', t: 'check', v: a && a.paga }],
+    o => App.gravar([{ tabela: 'ativos', linhas: [Object.assign({ id: UI.uid(), ordem: S.d.ativos.length + 1 }, a, o, { no_total: o.no_total ? 'sim' : '', ativo: o.ativo ? 'sim' : '', paga: o.paga ? 'sim' : '' })] }], 'Conta salva'));
 
   /* ---------- Empréstimos ---------- */
   T.emprestimos = S => {
@@ -233,8 +302,13 @@
     const cats = d.categorias.filter(x => x.nome !== 'A classificar').sort((a, b) => a.ordem - b.ordem);
     return [h('div', { class: 'topo' }, h('h1', null, 'Ajustes')),
       h('section', { class: 'bloco' }, h('ul', { class: 'lista' },
-        ed('Fechamento e vencimento do cartão', `Fecha dia ${c.fechamento}, vence dia ${c.vencimento}`, () => muda('Datas do cartão', [{ n: 'fechamento', r: 'Dia em que fecha', t: 'num', min: 1, max: 31, v: c.fechamento, par: 1 }, { n: 'vencimento', r: 'Dia em que vence', t: 'num', min: 1, max: 31, v: c.vencimento, par: 1 }])),
+        ed('Dias de costume do cartão', `Fecha dia ${c.fechamento}, vence dia ${c.vencimento}`, () => muda('Datas do cartão', [{ n: 'fechamento', r: 'Costuma fechar no dia', t: 'num', min: 1, max: 31, v: c.fechamento, par: 1 }, { n: 'vencimento', r: 'Dia em que vence', t: 'num', min: 1, max: 31, v: c.vencimento, par: 1 }])),
         ed('Quanto quero guardar por mês', c.meta ? v(c.meta) : 'Definir', () => muda('Meta de economia', [{ n: 'meta_economia', r: 'Valor por mês', t: 'valor', v: c.meta || '', req: false }])))),
+      UI.bloco('Lembretes', null, h('ul', { class: 'lista' }, [['lembrete_fechamento', 'Confirmar a data da fatura', 'Dez dias depois do fechamento, até você confirmar', c.lemFechamento], ['lembrete_saldos', 'Atualizar os saldos', 'Todo dia 1, até você preencher', c.lemSaldos], ['lembrete_contas', 'Contas a vencer', 'A partir de cinco dias antes, e se atrasar', c.lemContas]].map(([id, r, t, on]) => UI.chave(r, t, on, x => App.gravar([{ tabela: 'config', linhas: [{ id, valor: x ? 'sim' : 'nao' }] }], x ? 'Lembrete ligado' : 'Lembrete desligado')))),
+        h('p', { class: 'nota' }, 'O sino mostra o que está pendente em qualquer tela.'),
+        h('ul', { class: 'lista' }, UI.chave('Notificação neste celular', Avisar.situacao(), Avisar.ligado(), Avisar.mudar)),
+        Avisar.ligado() && h('button', { class: 'lk', onclick: Avisar.testar }, 'Mostrar uma notificação de teste'),
+        h('p', { class: 'nota' }, 'O Chrome decide a hora do aviso, normalmente uma vez por dia, e pode atrasar se você usa pouco o aplicativo. O sino não depende disso. O aparelho guarda só as datas, sem valores.')),
       UI.bloco('Categorias e limites', h('button', { class: 'lk', onclick: () => T.limites(S, cats, med) }, 'Definir limites'),
         h('ul', { class: 'lista' }, cats.map(x => h('li', null, h('div', { class: 'd' }, h('button', { class: 'linha', onclick: () => T.categoria(S, x) }, x.nome), h('div', { class: 'sub' }, 'Média de seis meses ', v(med[x.nome] || 0))), x.limite ? v(x.limite) : h('span', { class: 'sub' }, 'Sem limite')))),
         h('button', { class: 'lk', onclick: () => T.categoria(S) }, 'Adicionar categoria')),

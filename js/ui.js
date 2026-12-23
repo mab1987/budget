@@ -97,6 +97,7 @@
 
   const D = {
     mes: 'M4 6h16M4 12h11M4 18h7', cartao: 'M3 6h18v12H3zM3 10h18', contas: 'M4 6l2 2 3-4M4 14l2 2 3-4M13 6h7M13 14h7M4 20h16', menu: 'M5 5h5v5H5zM14 5h5v5h-5zM5 14h5v5H5zM14 14h5v5h-5z', lancar: 'M12 4v16M4 12h16',
+    sino: 'M6 17V11a6 6 0 0112 0v6l2 2H4zM10 21h4',
     ver: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 100 6 3 3 0 000-6z', ocultar: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM4 20L20 4'
   };
   UI.icone = n => s('svg', { viewBox: '0 0 24 24', width: 24, height: 24, fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round', 'aria-hidden': 'true' }, s('path', { d: D[n] }));
@@ -152,5 +153,35 @@
     });
     return g;
   };
+  /* Área empilhada. c: {meses, series:[{nome,cor,v}]}, pct: mostra participação */
+  UI.area = (c, pct) => {
+    const W = LARG(), H = 300, e = 58, b = 26, t = 14, n = c.meses.length, tot = c.meses.map((_, i) => c.series.reduce((a, s) => a + s.v[i], 0)), max = pct ? 1 : Math.max(1, ...tot);
+    const st = pct ? .25 : passoBom(max), topo = pct ? 1 : Math.ceil(max / st) * st, y = v => t + (H - t - b) * (1 - v / topo), x = i => e + (W - e - 4) * (n > 1 ? i / (n - 1) : 1);
+    const g = s('svg', { class: 'graf', viewBox: `0 0 ${W} ${H}`, role: 'group' }), base = c.meses.map(() => 0);
+    for (let v = 0; v <= topo + 1e-6; v += st) g.append(s('line', { x1: e, x2: W, y1: y(v), y2: y(v), stroke: 'var(--linha)' }), s('text', { x: e - 8, y: y(v) + 4, 'text-anchor': 'end' }, pct ? Math.round(v * 100) + '%' : eixo(v)));
+    c.series.forEach(q => {
+      const de = base.slice(); q.v.forEach((v, i) => { base[i] += pct ? (tot[i] ? v / tot[i] : 0) : v; });
+      const cima = base.map((v, i) => `${x(i).toFixed(1)} ${y(v).toFixed(1)}`), baixo = de.map((v, i) => `${x(i).toFixed(1)} ${y(v).toFixed(1)}`).reverse();
+      g.append(s('path', { d: 'M' + cima.concat(baixo).join('L') + 'Z', fill: `var(--${q.cor})`, stroke: 'var(--papel)', 'stroke-width': 1.5, 'stroke-linejoin': 'round' }));
+    });
+    let livre = -99; c.meses.forEach((m, i) => { if ((n > 18 ? m.endsWith('-01') : i % Math.ceil(n / 6) === 0) && x(i) - livre > 46) { livre = x(i); g.append(s('text', { x: x(i), y: H - 6, 'text-anchor': i > n - 2 ? 'end' : 'middle' }, n > 18 ? m.slice(0, 4) : UI.mesCurto(m))); } });
+    const guia = s('line', { y1: t, y2: H - b, stroke: 'var(--tinta)', 'stroke-width': 1, visibility: 'hidden' }); g.append(guia);
+    const lw = (W - e) / Math.max(1, n - 1);
+    c.meses.forEach((m, i) => {
+      const txt = `1º de ${UI.mes(m)} de ${m.slice(0, 4)}\nTotal ${UI.rs(tot[i])}\n` + [...c.series].reverse().filter(q => q.v[i]).map(q => `${q.nome}: ${UI.rs(q.v[i])} (${UI.pct(q.v[i] / tot[i])})`).join('\n');
+      const a = comDica(s('rect', { class: 'alvo', x: Math.max(e, x(i) - lw / 2), y: t, width: lw, height: H - t - b, tabindex: i === n - 1 ? 0 : -1, role: 'img', 'aria-label': txt.replace(/\n/g, ', ') }), txt);
+      const vai = () => { guia.setAttribute('x1', x(i)); guia.setAttribute('x2', x(i)); guia.setAttribute('visibility', 'visible'); };
+      a.addEventListener('pointermove', vai); a.addEventListener('focus', vai); a.addEventListener('pointerleave', () => guia.setAttribute('visibility', 'hidden')); g.append(a);
+    });
+    return g;
+  };
+  // Linha pequena, só a forma. O texto ao lado traz os números.
+  UI.mini = (vs, cor) => {
+    const W = 150, H = 44, mx = Math.max(...vs), mn = Math.min(...vs), y = v => 5 + (H - 10) * (1 - (mx === mn ? .5 : (v - mn) / (mx - mn))), x = i => 5 + (W - 10) * (vs.length > 1 ? i / (vs.length - 1) : 1), u = vs.length - 1;
+    return s('svg', { class: 'mini', viewBox: `0 0 ${W} ${H}`, 'aria-hidden': 'true' }, s('path', { d: vs.map((v, i) => (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(v).toFixed(1)).join(''), fill: 'none', stroke: `var(--${cor})`, 'stroke-width': 2, 'stroke-linejoin': 'round' }), s('circle', { cx: x(u), cy: y(vs[u]), r: 4, fill: `var(--${cor})` }));
+  };
+  UI.escolha = (rotulo, ops, atual, muda) => h('div', { class: 'escolha', role: 'group', 'aria-label': rotulo }, ops.map(([k, r]) => h('button', { type: 'button', 'aria-pressed': String(k === atual), onclick: () => muda(k) }, r)));
+  UI.chave = (rotulo, sub, ligado, muda) => h('li', null, h('label', { class: 'd chave' }, rotulo, h('div', { class: 'sub' }, sub)), h('input', { type: 'checkbox', role: 'switch', class: 'chave', 'aria-label': rotulo, checked: ligado, onchange: e => muda(e.target.checked) }));
+
   window.UI = UI;
 })();

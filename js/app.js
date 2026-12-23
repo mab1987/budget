@@ -12,6 +12,7 @@
   /* ---------- dados locais ---------- */
   const NUM = { valor: 1, aporte: 1, limite: 1, parcela: 1, parcelas: 1, ordem: 1, dia: 1 };
   function arruma(d) {
+    d.fechamentos = d.fechamentos || [];
     Object.keys(d).forEach(t => { if (t !== 'excluidos') d[t].forEach(l => { for (const k in l) { if (t === 'config' || !NUM[k]) l[k] = String(l[k]); else if (l[k] !== '') l[k] = Number(l[k]) || 0; } }); });
     d.categorias.sort((a, b) => a.ordem - b.ordem); return d;
   }
@@ -51,14 +52,15 @@
   });
   App.render = () => {
     if (!S.d) return; document.getElementById('dica').hidden = true;
-    const y = window.scrollY, oc = document.body.classList.contains('oculto'), cel = innerWidth <= 820;
+    const y = window.scrollY, oc = document.body.classList.contains('oculto'), cel = innerWidth <= 820, np = N.pendencias(S.d, S.hoje).length;
+    if (!API.demo) { Avisar.guardar(N.agenda(S.d, S.hoje)); if (navigator.setAppBadge) (np ? navigator.setAppBadge(np) : navigator.clearAppBadge()).catch(() => {}); }
     const troca = () => { document.body.classList.toggle('oculto'); App.render(); };
     raiz.replaceChildren(h('div', { class: 'quadro' },
       cel ? h('nav', { class: 'menu', 'aria-label': 'Telas' }, [['mes', 'Mês'], ['cartao', 'Gastos'], ['lancar', 'Lançar'], ['contas', 'Contas'], ['mais', 'Mais']].map(([k, r]) => k === 'lancar' ? h('button', { class: 'soma', onclick: () => T.lancar(S) }, UI.icone('lancar'), r)
         : h('button', { 'aria-current': S.tela === k || (k === 'mais' && ['patrimonio', 'emprestimos', 'ajustes'].includes(S.tela)) ? 'page' : null, onclick: () => App.ir(k) }, UI.icone(k === 'mais' ? 'menu' : k), r)))
       : h('nav', { class: 'menu', 'aria-label': 'Telas' }, h('div', { class: 'nome' }, 'Finanças'), TELAS.slice(0, 5).map(([k, r]) => h('button', { 'aria-current': S.tela === k ? 'page' : null, onclick: () => App.ir(k) }, LONGO[k] || r)),
-        h('div', { class: 'fim' }, h('button', { 'aria-current': S.tela === 'ajustes' ? 'page' : null, onclick: () => App.ir('ajustes') }, 'Ajustes'), h('button', { onclick: troca }, oc ? 'Mostrar valores' : 'Ocultar valores'))),
-      h('main', null, cel && h('button', { class: 'ico olho', 'aria-label': oc ? 'Mostrar valores' : 'Ocultar valores', onclick: troca }, UI.icone(oc ? 'ocultar' : 'ver')), API.demo && h('p', { class: 'faixa-demo' }, 'Demonstração com dados inventados. Nada do que você fizer aqui é salvo. ', h('button', { class: 'lk', onclick: () => location.reload() }, 'Sair')), T[S.tela](S)),
+        h('div', { class: 'fim' }, h('button', { class: 'comconta', onclick: () => T.pendencias(S) }, 'Pendências', np > 0 && h('span', { class: 'conta' }, np)), h('button', { 'aria-current': S.tela === 'ajustes' ? 'page' : null, onclick: () => App.ir('ajustes') }, 'Ajustes'), h('button', { onclick: troca }, oc ? 'Mostrar valores' : 'Ocultar valores'))),
+      h('main', null, cel && h('button', { class: 'ico olho sino', 'aria-label': np ? `${np} pendências` : 'Nenhuma pendência', onclick: () => T.pendencias(S) }, UI.icone('sino'), np > 0 && h('span', { class: 'conta' }, np)), cel && h('button', { class: 'ico olho', 'aria-label': oc ? 'Mostrar valores' : 'Ocultar valores', onclick: troca }, UI.icone(oc ? 'ocultar' : 'ver')), API.demo && h('p', { class: 'faixa-demo' }, 'Demonstração com dados inventados. Nada do que você fizer aqui é salvo. ', h('button', { class: 'lk', onclick: () => location.reload() }, 'Sair')), T[S.tela](S)),
       !cel && h('button', { class: 'bt lancar', onclick: () => T.lancar(S) }, 'Lançar gasto')));
     window.scrollTo(0, y);
   };
@@ -160,5 +162,5 @@
   setInterval(vigia, 20000); document.addEventListener('visibilitychange', vigia);
   let larg = innerWidth; window.addEventListener('resize', () => { if (Math.abs(innerWidth - larg) > 40) { larg = innerWidth; if (!document.querySelector('dialog')) App.render(); } });
 
-  window.App = App; entrada('');
+  window.App = App; Avisar.pronto.then(() => { if (S.d) App.render(); }); entrada('');
 })();
