@@ -23,10 +23,15 @@ Aplicativo pessoal de gastos, contas, saldos e empréstimos. Este repositório t
 
 ## Mudar o servidor
 1. Na planilha, **Extensões > Apps Script**, atualize o `Code.gs`.
-2. Rode `verificarInstalacao`. O registro precisa terminar com "Tudo certo."
+2. Rode `instalar`. Ela cria as colunas novas, sem mexer nos dados. O registro precisa terminar com "Tudo certo."
 3. **Implantar > Gerenciar implantações > Editar > Nova versão.** A URL continua a mesma.
 
 Para cortar o acesso na hora: **Implantar > Gerenciar implantações > Arquivar**.
+
+## Lembretes
+O sino mostra o que está pendente: data da fatura, saldos do dia 1 e contas. As chaves ficam em **Ajustes > Lembretes**.
+
+A notificação no celular é criada pelo próprio aplicativo instalado (Chrome no Android), sem servidor de envio nem permissão do Google. O aparelho guarda só datas e textos genéricos, sem valores nem nomes de contas. O Chrome escolhe a hora, então ela pode atrasar.
 
 ## Cuidados
 - Não compartilhe a planilha: quem a edita pode resetar a senha.
