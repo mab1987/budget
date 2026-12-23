@@ -21,6 +21,9 @@ Aplicativo pessoal de gastos, contas, saldos e empréstimos. Este repositório t
 - **Android:** abra o site no Chrome e toque em **Instalar no celular**.
 - **iPhone:** abra no Safari, **Compartilhar > Adicionar à Tela de Início**.
 
+## Mudar o site
+Ao alterar qualquer arquivo de `js/` ou `css/`, aumente o número em `sw.js` (`V`) e em todos os `?v=` do `index.html`. Assim todos os aparelhos trocam a versão inteira de uma vez.
+
 ## Mudar o servidor
 1. Na planilha, **Extensões > Apps Script**, atualize o `Code.gs`.
 2. Rode `instalar`. Ela cria as colunas novas, sem mexer nos dados. O registro precisa terminar com "Tudo certo."

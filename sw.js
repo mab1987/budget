@@ -1,12 +1,13 @@
 /* Guarda só os arquivos das telas. Nunca guarda respostas do servidor nem dados. */
-const CACHE = 'telas-4';
-const TELAS = ['./', 'css/app.css', 'fonts/jost.woff2', 'js/config.js', 'js/nucleo.js', 'js/api.js', 'js/demo.js', 'js/ui.js', 'js/telas.js', 'js/avisar.js', 'js/app.js', 'manifest.webmanifest', 'icone.svg', 'icone-192.png'];
+// Ao publicar uma mudança, aumente o número aqui e em todos os ?v= do index.html.
+const V = '5', CACHE = 'telas-' + V;
+const TELAS = ['./', 'css/app.css?v=' + V, 'fonts/jost.woff2', 'js/config.js?v=' + V, 'js/nucleo.js?v=' + V, 'js/api.js?v=' + V, 'js/demo.js?v=' + V, 'js/ui.js?v=' + V, 'js/telas.js?v=' + V, 'js/avisar.js?v=' + V, 'js/app.js?v=' + V, 'manifest.webmanifest', 'icone.svg', 'icone-192.png'];
 const permitidas = new Set(TELAS.map(t => new URL(t, self.registration.scope).href));
 
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => c.addAll(TELAS.map(t => new Request(t, { cache: 'reload' }))))); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE && /^(telas-|orc-v)/.test(k)).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
-  const u = new URL(e.request.url); u.search = ''; u.hash = '';
+  const u = new URL(e.request.url); u.hash = ''; if (e.request.mode === 'navigate') u.search = '';
   // Google e Apps Script passam direto, sem tocar no cache.
   if (e.request.method !== 'GET' || !permitidas.has(u.href)) return;
   // Internet primeiro, para receber atualizações; a cópia só entra se a rede falhar ou demorar.
