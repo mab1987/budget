@@ -1,8 +1,8 @@
 @font-face{font-family:Jost;src:url(../fonts/jost.woff2) format("woff2");font-weight:100 900;font-display:swap}
 :root{color-scheme:light;--papel:#fff;--fundo2:#F2F4F8;--tinta:#18233B;--tinta2:#56617A;--linha:#DCE1EA;--marca:#1C2B4A;--acao:#3347D6;--sobre:#fff;
---cartao:#3347D6;--contas:#D9822B;--pix:#0E8F7E;--sobra:#E3E7EF;--erro:#B3261E;--alerta:#8A5300;--bom:#0B6E4F;--erro-f:#FBECEA;--alerta-f:#FFF4E0}
+--cartao:#3347D6;--contas:#D9822B;--pix:#0E8F7E;--sobra:#E3E7EF;--erro:#B3261E;--alerta:#8A5300;--bom:#0B6E4F;--s0:#8A93A5;--s1:#257DE0;--s2:#F47230;--s3:#00B894;--s4:#F2A600;--s5:#EE7FAC;--s6:#008A17;--s7:#6A4CE2;--s8:#EC4647;--erro-f:#FBECEA;--alerta-f:#FFF4E0}
 @media (prefers-color-scheme:dark){:root{color-scheme:dark;--papel:#1A2130;--fundo2:#242D3F;--tinta:#EDF0F7;--tinta2:#A6B0C5;--linha:#343F55;--marca:#111724;--acao:#8C9AFA;--sobre:#111724;
---cartao:#6C7DF5;--contas:#D07A2A;--pix:#22A08D;--sobra:#36425A;--erro:#FF9C93;--alerta:#F2BD6B;--bom:#6FD3AF;--erro-f:#3C2529;--alerta-f:#3A3022}}
+--cartao:#6C7DF5;--contas:#D07A2A;--pix:#22A08D;--sobra:#36425A;--erro:#FF9C93;--alerta:#F2BD6B;--bom:#6FD3AF;--s0:#7D879B;--s1:#338CED;--s2:#E76624;--s3:#00A888;--s4:#D28E05;--s5:#E24D8B;--s6:#0AAC23;--s7:#9887EF;--s8:#EB6263;--erro-f:#3C2529;--alerta-f:#3A3022}}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html{-webkit-text-size-adjust:100%;overscroll-behavior-y:contain}
@@ -60,6 +60,28 @@ section.bloco:first-of-type{border-top:0;padding-top:0}
 .caixa{width:100%;max-width:340px}
 form.acesso{display:grid;gap:14px}
 form.acesso .bt{min-height:50px}
+
+.conta{background:#B3261E;color:#fff;border-radius:10px;min-width:20px;height:20px;padding:0 6px;font-size:13px;line-height:20px;text-align:center;font-weight:500}
+nav.menu .comconta{display:flex;justify-content:space-between;align-items:center}
+.lista button.pend{font-size:17px}
+.escolhas{display:flex;flex-wrap:wrap;gap:10px 14px;margin-bottom:14px}
+.escolha{display:inline-flex;border:1px solid var(--linha);border-radius:4px;overflow:hidden}
+.escolha button{background:none;border:0;padding:7px 14px;min-height:42px;color:var(--tinta2)}
+.escolha button+button{border-left:1px solid var(--linha)}
+.escolha button[aria-pressed=true]{background:var(--marca);color:#fff}
+.escolha button:focus-visible{outline-offset:-3px}
+.chaves{list-style:none;margin:0 0 10px;padding:0;display:flex;flex-wrap:wrap;gap:4px 18px;font-size:15px;color:var(--tinta2)}
+.chaves li{display:flex;align-items:center;gap:7px}
+.minis{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));gap:0 40px}
+.minis button{all:unset;box-sizing:border-box;cursor:pointer;display:grid;grid-template-columns:minmax(0,1fr) 130px;gap:2px 12px;align-items:center;padding:14px 0;border-bottom:1px solid var(--linha)}
+.minis button:focus-visible{outline:2px solid var(--acao);outline-offset:2px}
+.minis button>span:last-child{grid-column:1/-1}
+.minis .sub{display:block}
+svg.mini{width:130px;height:auto}
+input[type=checkbox].chave{appearance:none;width:50px;height:28px;border-radius:14px;background:var(--tinta2);position:relative;cursor:pointer;transition:background .15s}
+input[type=checkbox].chave::after{content:"";position:absolute;width:22px;height:22px;border-radius:50%;background:var(--papel);top:3px;left:3px;transition:left .15s}
+input[type=checkbox].chave:checked{background:var(--acao)}
+input[type=checkbox].chave:checked::after{left:25px}
 
 .lista{list-style:none;margin:0;padding:0}
 .lista>li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 16px;align-items:center;padding:10px 0;border-bottom:1px solid var(--linha)}
@@ -138,11 +160,14 @@ details.mais .campo{margin-bottom:12px}
  nav.menu button.soma:hover{color:#1C2B4A}
  main{padding:calc(16px + env(safe-area-inset-top)) 18px calc(96px + env(safe-area-inset-bottom));position:relative}
  .olho{position:absolute;right:8px;top:calc(14px + env(safe-area-inset-top));z-index:2;display:grid;place-items:center}
- .topo{padding-right:44px;min-height:44px}
+ .passo h1{font-size:21px;white-space:nowrap}
+ .sino{right:52px}
+ .sino .conta{position:absolute;top:2px;right:2px}
+ .topo{padding-right:88px;min-height:44px}
  .lista>li{padding:12px 0}
  .lista button.linha{padding:4px 0}
  .lk{min-height:44px}
- input[type=checkbox]{width:28px;height:28px}
+ input[type=checkbox]:not(.chave){width:28px;height:28px}
  .filtros select{flex:1 1 100%}
  dialog{margin:auto 0 0;width:100%;max-width:100%;border-radius:12px 12px 0 0;padding:22px 18px 0;max-height:92dvh}
  dialog .acoes{position:sticky;bottom:0;background:var(--papel);padding:12px 0 calc(14px + env(safe-area-inset-bottom));margin:0;z-index:1}
